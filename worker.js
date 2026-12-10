@@ -179,7 +179,7 @@ async function rateOk(env, ip) {
   // 全站日上限：防止换 IP 轮换把上游 key 烧光
   const gkey = 'g:' + day;
   const gcur = parseInt((await env.RATE.get(gkey)) || '0', 10);
-  if (gcur >= (parseInt(env.GLOBAL_LIMIT || '300', 10))) return false;
+  if (gcur >= (parseInt(env.GLOBAL_LIMIT || '200', 10))) return false;
   await env.RATE.put(gkey, String(gcur + 1), { expirationTtl: 90000 });
   return true;
 }

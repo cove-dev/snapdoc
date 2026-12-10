@@ -29,7 +29,7 @@ META=$(cat <<JSON
 {"main_module":"worker.js","compatibility_date":"2026-12-01","bindings":[
  {"name":"MODEL","type":"plain_text","text":"gemini-3.8-flash"},
  {"name":"DAILY_LIMIT","type":"plain_text","text":"20"},
- {"name":"GLOBAL_LIMIT","type":"plain_text","text":"300"}
+ {"name":"GLOBAL_LIMIT","type":"plain_text","text":"200"}
  $( [ -n "$KVNS" ] && echo ",{\"name\":\"RATE\",\"type\":\"kv_namespace\",\"namespace_id\":\"$KVNS\"}" )
 ]}
 JSON
