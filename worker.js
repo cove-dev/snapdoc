@@ -175,6 +175,12 @@ async function rateOk(env, ip) {
   const cur = parseInt((await env.RATE.get(key)) || '0', 10);
   if (cur >= (parseInt(env.DAILY_LIMIT || '20', 10))) return false;
   await env.RATE.put(key, String(cur + 1), { expirationTtl: 90000 });
+
+  // 全站日上限：防止换 IP 轮换把上游 key 烧光
+  const gkey = 'g:' + day;
+  const gcur = parseInt((await env.RATE.get(gkey)) || '0', 10);
+  if (gcur >= (parseInt(env.GLOBAL_LIMIT || '300', 10))) return false;
+  await env.RATE.put(gkey, String(gcur + 1), { expirationTtl: 90000 });
   return true;
 }
 
@@ -195,7 +201,7 @@ export default {
     if (url.pathname === '/api/extract' && req.method === 'POST') {
       try {
         const ip = req.headers.get('cf-connecting-ip') || 'anon';
-        if (!(await rateOk(env, ip))) return json({ error: '今天的免费次数用完了，明天再来（每人每天 20 次）' }, 429);
+        if (!(await rateOk(env, ip))) return json({ error: '今天的额度用完了，明天再来' }, 429);
 
         const body = await req.json();
         const dataUrl = body && body.image;
