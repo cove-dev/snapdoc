@@ -228,6 +228,7 @@ export default {
         );
         const data = await res.json();
         if (!res.ok) {
+          if (res.status === 429) return json({ error: '今天的免费额度用完了，明天再来' }, 429);
           const msg = (data && data.error && data.error.message) || ('上游返回 ' + res.status);
           return json({ error: msg }, 502);
         }
