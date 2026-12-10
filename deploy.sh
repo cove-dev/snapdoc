@@ -29,6 +29,7 @@ META=$(cat <<JSON
 {"main_module":"worker.js","compatibility_date":"2026-12-01","bindings":[
  {"name":"MODEL","type":"plain_text","text":"gemini-3.8-flash"},
  {"name":"DAILY_LIMIT","type":"plain_text","text":"20"},
+ {"name":"TURNSTILE_SITEKEY","type":"plain_text","text":"${TURNSTILE_SITEKEY:-}"},
  {"name":"GLOBAL_LIMIT","type":"plain_text","text":"200"}
  $( [ -n "$KVNS" ] && echo ",{\"name\":\"RATE\",\"type\":\"kv_namespace\",\"namespace_id\":\"$KVNS\"}" )
 ]}
@@ -47,6 +48,13 @@ if [ -f /root/.hermes/.env ]; then
     -H "content-type: application/json" \
     -d "{\"name\":\"GEMINI_API_KEY\",\"text\":\"$KEY\",\"type\":\"secret_text\"}" \
     | python3 -c "import sys,json;print('secret:',json.load(sys.stdin)['success'])"
+fi
+
+if [ -n "${TURNSTILE_SECRET:-}" ]; then
+  curl -s -X PUT "$API/workers/scripts/$NAME/secrets" -H "Authorization: Bearer $CF" \
+    -H "content-type: application/json" \
+    -d "{\"name\":\"TURNSTILE_SECRET\",\"text\":\"$TURNSTILE_SECRET\",\"type\":\"secret_text\"}" \
+    | python3 -c "import sys,json;print('turnstile secret:',json.load(sys.stdin)['success'])"
 fi
 
 ZID=$(curl -s -H "Authorization: Bearer $CF" "https://api.cloudflare.com/client/v4/zones?name=$ZONE_NAME" \

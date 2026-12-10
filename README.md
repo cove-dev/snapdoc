@@ -29,7 +29,8 @@ snapdoc 只做这一件事：**一张图进去，一段 Markdown 出来**，四�
 - **识别用 Gemini 多模态**（默认 `gemini-3.8-flash`），走原生 `generateContent` + `inline_data`
 - **图片在浏览器侧压缩**：canvas 缩到长边 ≤1600px、JPEG 0.86，再上传；避开 Worker 免费档 10ms CPU 限制（服务端不做 base64、不碰图片解码）
 - **图片不落盘**：只在内存里直传模型，无 R2、无日志
-- **限流**：KV 按 IP 每天 20 次，防公开 demo 被刷
+- **限流**：KV 按 IP 每天 20 次 + 全站每天 200 次，防公开 demo 被刷
+- **可选 Turnstile**：设置 `TURNSTILE_SECRET` / `TURNSTILE_SITEKEY` 两个变量即启用（managed + interaction-only，正常浏览无感）；不设则跳过验证
 
 ## 自己部署
 

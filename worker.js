@@ -70,6 +70,7 @@ footer a{color:#a3aab4}
     <button data-m="log">日志/报错</button>
   </div>
   <div class="preview" id="preview"><img id="thumb" alt=""><div class="meta" id="pmeta"></div></div>
+  <div id="ts" style="margin-top:14px"></div>
   <button class="go" id="go" disabled>开始提取</button>
   <div class="err" id="err"></div>
 </div>
@@ -133,18 +134,42 @@ function prep(f){
 
 function showErr(t){ err.textContent=t; err.style.display=t?'block':'none'; }
 
+// Turnstile：managed 模式，只有可疑流量才会弹验证
+var TSKEY='__SITEKEY__', tsToken='', tsId=null;
+window.onTurnstileLoad=function(){
+  if(!TSKEY||!window.turnstile) return;
+  tsId=turnstile.render('#ts',{sitekey:TSKEY,appearance:'interaction-only',
+    callback:function(t){tsToken=t;},
+    'error-callback':function(){tsToken='';},
+    'timeout-callback':function(){tsToken='';}});
+};
+function withToken(cb){
+  if(!TSKEY||tsToken){ cb(tsToken); return; }
+  try{ if(tsId!==null) turnstile.execute(tsId); }catch(e){}
+  var waited=0;
+  var iv=setInterval(function(){
+    waited+=200;
+    if(tsToken||waited>8000){ clearInterval(iv); cb(tsToken); }
+  },200);
+}
+
 go.onclick=function(){
   if(!payload) return;
   go.disabled=true; go.textContent='识别中…'; showErr(''); out.classList.remove('show');
+  withToken(function(tok){
   fetch('/api/extract',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({image:payload,mode:mode})})
+    body:JSON.stringify({image:payload,mode:mode,ts:tok})})
   .then(function(r){ return r.json().then(function(j){ return {ok:r.ok,j:j}; }); })
   .then(function(res){
     if(!res.ok){ throw new Error(res.j.error||'请求失败'); }
     md.textContent=res.j.text; out.classList.add('show');
   })
   .catch(function(e){ showErr(e.message||'出错了'); })
-  .finally(function(){ go.disabled=false; go.textContent='开始提取'; });
+  .finally(function(){
+    go.disabled=false; go.textContent='开始提取';
+    if(tsId!==null){ tsToken=''; try{ turnstile.reset(tsId); }catch(e){} }
+  });
+  });
 };
 
 document.getElementById('copy').onclick=function(){
@@ -152,6 +177,7 @@ document.getElementById('copy').onclick=function(){
   this.textContent='已复制'; var b=this; setTimeout(function(){b.textContent='复制';},1200);
 };
 </script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileLoad" async defer></script>
 </body></html>`;
 
 const PROMPTS = {
@@ -166,6 +192,19 @@ function json(o, status) {
     status: status || 200,
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   });
+}
+
+async function tsOk(env, token, ip) {
+  if (!env.TURNSTILE_SECRET) return true;
+  if (!token) return false;
+  try {
+    const body = new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: String(token), remoteip: ip });
+    const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body });
+    const j = await r.json();
+    return !!j.success;
+  } catch (e) {
+    return false;
+  }
 }
 
 async function rateOk(env, ip) {
@@ -189,7 +228,8 @@ export default {
     const url = new URL(req.url);
 
     if (url.pathname === '/') {
-      return new Response(PAGE, {
+      const html = PAGE.replace('__SITEKEY__', env.TURNSTILE_SITEKEY || '');
+      return new Response(html, {
         headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
       });
     }
@@ -208,6 +248,7 @@ export default {
         if (typeof dataUrl !== 'string' || dataUrl.indexOf('data:image/') !== 0) {
           return json({ error: '缺少图片数据' }, 400);
         }
+        if (!(await tsOk(env, body.ts, ip))) return json({ error: '人机验证没通过，刷新页面再试' }, 403);
         const comma = dataUrl.indexOf(',');
         const mime = dataUrl.slice(5, dataUrl.indexOf(';'));
         const b64 = dataUrl.slice(comma + 1);
